@@ -1,0 +1,10 @@
+bin/
+obj/
+src/Generated/
+Assets/
+*.iso
+*.xex
+*.exe
+*.ttf
+*.cmd
+*.ps1
