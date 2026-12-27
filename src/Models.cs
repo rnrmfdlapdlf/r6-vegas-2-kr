@@ -7,7 +7,7 @@ using System.Web.Script.Serialization;
 namespace R6Vegas2KoreanPatcher
 {
     // 고른 치트
-    public sealed class Cheats { public bool Gamepad; }
+    public sealed class Cheats { public bool Gamepad, Experience; }
 
     public sealed class MonotonicProgress
     {

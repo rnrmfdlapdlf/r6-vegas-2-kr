@@ -24,7 +24,7 @@ namespace R6Vegas2KoreanPatcher
         internal const string BackupFolder = "R6Vegas2KoreanPatch.backup";
         private static readonly string[] RequiredFiles = {
             @"Binaries\R6Vegas2_Game.exe", @"KellerGame\Localization\INT\R6Menus.int", @"KellerGame\CookedPC\Packages\Magma\Magma_Fonts.uppc" };
-        private const string OptionsPath = "Binaries/R6Vegas2Subtitle.ini", LogPath = "Binaries/R6Vegas2Subtitle.log";
+        private const string OptionsPath = "Binaries/R6Vegas2Subtitle.ini", LogPath = "Binaries/R6Vegas2Subtitle.log", CheatsPath = "Binaries/R6Vegas2Cheats.ini";
         private readonly MonotonicProgress progress;
         private readonly Action<string> message;
 
@@ -133,6 +133,15 @@ namespace R6Vegas2KoreanPatcher
         // 창 모드는 사용자가 고칠 수 있는 설정이라, 이미 있는 파일은 그대로 둔다.
         private const string OptionsText = "[Display]\r\n; 1: 창 모드로 실행\r\nWindowed=0\r\n; 창의 가로 크기 (0: 게임 해상도 그대로)\r\nWidth=1600\r\n";
 
+        // 고른 치트만 적는다. 사용자가 직접 적은 GodMode 줄은 남긴다. 둘 다 없으면 null: 파일을 두지 않는다(DLL은 이 파일이 없으면 치트를 켜지 않는다).
+        private static string CheatsText(string file, bool experience)
+        {
+            string god = File.Exists(file) ? File.ReadAllLines(file).FirstOrDefault(l => l.Trim().StartsWith("GodMode", StringComparison.OrdinalIgnoreCase)) : null;
+            if (!experience && god == null) return null;
+            return "[Cheats]\r\n" + (god == null ? "" : god.Trim() + "\r\n") + (experience ? ExperienceText : "");
+        }
+        private const string ExperienceText = "; 싱글 플레이에서 얻는 경험치와 A.C.E.S. 점수의 배수 (2~100, 1: 끔)\r\nExperienceMultiplier=2\r\n";
+
         private static void Install(string next, string target)
         { if (File.Exists(target)) Replace(next, target); else File.Move(next, target); }
 
@@ -173,8 +182,8 @@ namespace R6Vegas2KoreanPatcher
             var added = record == null ? new AddedFile[0] : record.added;
             // DLL 자리가 차 있으면 음성 자막만 빼고 나머지는 적용한다.
             bool module = ModuleSlotFree(root, plan.module, added);
-            if (!module) message("다른 프로그램이 넣은 " + plan.module.path + " 파일이 있어 음성 자막은 넣지 않습니다.");
-            else if (CurrentHash(root, "Binaries/R6Vegas2_Game.exe") != plan.module.exe_sha256) message("게임 실행 파일이 확인한 판과 달라 음성 자막이 동작하지 않을 수 있습니다.");
+            if (!module) message("다른 프로그램이 넣은 " + plan.module.path + " 파일이 있어 음성 자막은 넣지 않습니다." + (cheats.Experience ? " 경험치 2배 치트도 넣지 않습니다." : ""));
+            else if (CurrentHash(root, "Binaries/R6Vegas2_Game.exe") != plan.module.exe_sha256) message("게임 실행 파일이 확인한 판과 달라 음성 자막이 동작하지 않을 수 있습니다." + (cheats.Experience ? " 경험치 2배 치트도 마찬가지입니다." : ""));
             // 원본 백업 없이 새 설정이 들어 있는 게임패드 파일. 역방향 차분으로 원본을 되살려 백업한다
             var recovered = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             int done = 0;
@@ -197,7 +206,7 @@ namespace R6Vegas2KoreanPatcher
 
             string work = NewWork(root);
             var replaced = new List<BackupFile>(); bool addedTouched = false;
-            string[] addedPaths = modules.Select(f => f.path).Concat(new[] { OptionsPath }).ToArray();
+            string[] addedPaths = modules.Select(f => f.path).Concat(new[] { OptionsPath, CheatsPath }).ToArray();
             try
             {
                 // 2) 결과를 모두 만들어 확인
@@ -222,6 +231,7 @@ namespace R6Vegas2KoreanPatcher
                     if (File.Exists(now)) File.Copy(now, keep);
                     if (!module) continue;
                     if (path == OptionsPath) { if (!File.Exists(now)) File.WriteAllText(next, OptionsText, new System.Text.UTF8Encoding(false)); }
+                    else if (path == CheatsPath) { string text = CheatsText(now, cheats.Experience); if (text != null) File.WriteAllText(next, text, new System.Text.UTF8Encoding(false)); }
                     else File.Copy(PackageFile(package, modules.First(f => f.path == path)), next);
                 }
 
@@ -238,7 +248,7 @@ namespace R6Vegas2KoreanPatcher
                 foreach (var f in files) saved[f.path].known = saved[f.path].known.Concat(new[] { f.target_sha256 }).Distinct().ToArray();
                 var nextAdded = !module ? added : new[] {
                     new AddedFile { path = plan.module.path, known = added.Where(f => f.path == plan.module.path).SelectMany(f => f.known).Concat(plan.module.known).Concat(new[] { plan.module.sha256 }).Distinct().ToArray() },
-                    new AddedFile { path = OptionsPath, known = new string[0] }, new AddedFile { path = LogPath, known = new string[0] } }
+                    new AddedFile { path = OptionsPath, known = new string[0] }, new AddedFile { path = LogPath, known = new string[0] }, new AddedFile { path = CheatsPath, known = new string[0] } }
                     .Concat(plan.subtitles.Select(f => new AddedFile { path = f.path, known = new string[0] })).ToArray();
                 var updated = new BackupRecord { schema = 1, version = plan.version, files = saved.Values.OrderBy(f => f.path, StringComparer.Ordinal).ToArray(), added = nextAdded };
                 SaveRecord(root, updated);
@@ -261,6 +271,7 @@ namespace R6Vegas2KoreanPatcher
                         string next = Package.SafePath(Path.Combine(work, "new"), path);
                         if (File.Exists(next)) Install(next, Package.SafePath(root, path));
                     }
+                    if (!File.Exists(Package.SafePath(Path.Combine(work, "new"), CheatsPath)) && CheatsText(Package.SafePath(root, CheatsPath), cheats.Experience) == null) RemoveAdded(root, new[] { new AddedFile { path = CheatsPath, known = new string[0] } });
                     foreach (var f in modules) Storage.Require(CurrentHash(root, f.path) == f.sha256, "적용한 파일이 올바르지 않습니다: " + f.path);
                 }
                 else if (added.Length > 0)

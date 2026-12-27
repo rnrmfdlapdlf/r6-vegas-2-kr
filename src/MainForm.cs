@@ -21,7 +21,7 @@ namespace R6Vegas2KoreanPatcher
 
         private StatusLabel pcFolderLabel, pcRecordLabel;
         private ActionButton pcPatch, pcRestore;
-        private CheckBox pcGamepad;
+        private CheckBox pcGamepad, pcExperience;
         private string pcFolder;
         private bool pcSearching = true;
 
@@ -155,12 +155,15 @@ namespace R6Vegas2KoreanPatcher
             TableLayoutPanel layout = InnerLayout();
             layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 30F));
             layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 30F));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 30F));
             layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
             layout.RowCount = layout.RowStyles.Count;
             panel.Controls.Add(layout);
             layout.Controls.Add(new SectionHeading("치트", false) { Dock = DockStyle.Fill, Margin = new Padding(0) }, 0, 0);
             pcGamepad = new GameCheckBox("게임패드 지원 확대 (Xbox One · PlayStation)") { Dock = DockStyle.Fill, Margin = new Padding(0) };
             layout.Controls.Add(pcGamepad, 0, 1);
+            pcExperience = new GameCheckBox("경험치 2배 (계급 · A.C.E.S., 싱글 플레이)") { Dock = DockStyle.Fill, Margin = new Padding(0) };
+            layout.Controls.Add(pcExperience, 0, 2);
             return panel;
         }
 
@@ -191,7 +194,7 @@ namespace R6Vegas2KoreanPatcher
             if (pcFolder == null) SetLabel(pcRecordLabel, "", StatusState.None);
             else if (canRestore) SetLabel(pcRecordLabel, "원본 백업 있음 (원본 복구 가능)", StatusState.Ready);
             else SetLabel(pcRecordLabel, "패치 기록 없음", StatusState.None);
-            pcGamepad.Enabled = idle;
+            pcGamepad.Enabled = pcExperience.Enabled = idle;
             pcPatch.Enabled = idle && pcFolder != null;
             pcRestore.Enabled = idle && canRestore;
         }
@@ -304,7 +307,7 @@ namespace R6Vegas2KoreanPatcher
 
         private Task InstallPc()
         {
-            string folder = pcFolder; var cheats = new Cheats { Gamepad = pcGamepad.Checked };
+            string folder = pcFolder; var cheats = new Cheats { Gamepad = pcGamepad.Checked, Experience = pcExperience.Checked };
             return RunWork("한글 패치를 시작합니다: " + folder,
                 (report, message) => { new SteamPatchEngine(report, message).Run(folder, Path.Combine(AssetsRoot, "Steam"), cheats); return null; },
                 result => "패치가 완료되었습니다.", "패치를 완료하지 못했습니다.");

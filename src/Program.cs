@@ -21,7 +21,7 @@ namespace R6Vegas2KoreanPatcher
                 Action<int> report = v => { if (v / 1000 != last) { last = v / 1000; Console.WriteLine("progress " + v / 100 + "%"); } };
                 if (args[0] == "--render-preview" && args.Length == 2)
                 { using (var form = new MainForm()) form.RenderPreview(Path.GetFullPath(args[1])); }
-                else if (args[0] == "--steam" && (args.Length == 2 || args.Length == 3 && args[2] == "pad")) new SteamPatchEngine(report, Console.WriteLine).Run(Path.GetFullPath(args[1]), Path.Combine(assets, "Steam"), new Cheats { Gamepad = args.Length == 3 });
+                else if (args[0] == "--steam" && args.Length >= 2 && Array.TrueForAll(Options(args), a => a == "pad" || a == "xp")) new SteamPatchEngine(report, Console.WriteLine).Run(Path.GetFullPath(args[1]), Path.Combine(assets, "Steam"), new Cheats { Gamepad = Array.IndexOf(Options(args), "pad") >= 0, Experience = Array.IndexOf(Options(args), "xp") >= 0 });
                 else if (args[0] == "--restore" && args.Length == 2) new SteamPatchEngine(report, Console.WriteLine).Restore(Path.GetFullPath(args[1]));
                 else throw new ArgumentException("지원하지 않는 인수입니다.");
                 return 0;
@@ -34,6 +34,8 @@ namespace R6Vegas2KoreanPatcher
                 return 1;
             }
         }
+
+        private static string[] Options(string[] args) { var rest = new string[args.Length - 2]; Array.Copy(args, 2, rest, 0, rest.Length); return rest; }
 
         internal static void Log(Exception error)
         {
