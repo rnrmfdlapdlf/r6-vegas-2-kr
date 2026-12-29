@@ -153,6 +153,12 @@ namespace R6Vegas2KoreanPatcher
         protected override void OnPaintBackground(PaintEventArgs e) { UiTheme.PaintBackdrop(this, e.Graphics); }
     }
 
+    internal sealed class SpaceTabPage : TabPage
+    {
+        public SpaceTabPage(string text) : base(text) { DoubleBuffered = true; UseVisualStyleBackColor = false; }
+        protected override void OnPaintBackground(PaintEventArgs e) { UiTheme.PaintPage(this, e.Graphics); }
+    }
+
     internal sealed class TopBar : ThemedControl
     {
         private readonly string title, version;
@@ -267,6 +273,32 @@ namespace R6Vegas2KoreanPatcher
             }
             UiTheme.DrawBadge(g, new RectangleF(face.X + 18F, face.Y + (face.Height - 32F) / 2F, 32F, 32F), badge, badgeColor, Enabled);
             UiTheme.DrawText(g, Text, Font, Enabled ? UiTheme.Text : UiTheme.Muted, new RectangleF(face.X + 58F, face.Y, face.Width - 64F, face.Height), StringAlignment.Near);
+        }
+    }
+
+    // 판(PC/Xbox) 탭
+    internal sealed class EditionTabs : TabControl
+    {
+        public EditionTabs()
+        {
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.UserPaint, true);
+            SizeMode = TabSizeMode.Fixed; ItemSize = new Size(190, 40); Font = UiTheme.Font(12F, true);
+        }
+        protected override void OnPaintBackground(PaintEventArgs e) { UiTheme.PaintPage(this, e.Graphics); }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics; UiTheme.PrepareGraphics(g);
+            for (int i = 0; i < TabCount; i++)
+            {
+                Rectangle r = GetTabRect(i); bool selected = i == SelectedIndex;
+                var face = new RectangleF(r.Left + 1F, r.Top + 2F, r.Width - 8F, r.Height - 5F);
+                using (var path = UiTheme.CutCorners(face, 8F))
+                {
+                    using (var brush = new SolidBrush(selected ? UiTheme.Accent : UiTheme.Card)) g.FillPath(brush, path);
+                    using (var pen = new Pen(selected ? UiTheme.Accent : UiTheme.CardLine, 1.4F)) g.DrawPath(pen, path);
+                }
+                UiTheme.DrawText(g, TabPages[i].Text, Font, selected ? UiTheme.TopBar : UiTheme.SubText, face, StringAlignment.Center);
+            }
         }
     }
 

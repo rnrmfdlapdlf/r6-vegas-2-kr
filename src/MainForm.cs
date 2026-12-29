@@ -25,6 +25,13 @@ namespace R6Vegas2KoreanPatcher
         private string pcFolder;
         private bool pcSearching = true;
 
+        private readonly EditionTabs tabs = new EditionTabs();
+        private StatusLabel xboxSourceLabel;
+        private CheckBox outputIso, outputGod, outputXex, xboxExperience;
+        private ActionButton xboxPatch;
+        private XboxSource xboxSource;
+        private string xboxEdition;
+
         private bool working;
 
         public MainForm()
@@ -45,7 +52,12 @@ namespace R6Vegas2KoreanPatcher
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, 30F));
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, 110F));
 
-            root.Controls.Add(BuildBody(BuildPcDropPanel(), BuildPcOptionsPanel(), BuildButtonPanel(pcPatch = new ActionButton("한글 패치", "A", UiTheme.Green), pcRestore = new ActionButton("원본 복구", "B", UiTheme.Red))), 0, 0);
+            tabs.Dock = DockStyle.Fill; tabs.Margin = new Padding(0);
+            tabs.TabPages.Add(BuildPage("PC (Steam)", BuildPcDropPanel(), BuildPcOptionsPanel(), BuildButtonPanel(pcPatch = new ActionButton("한글 패치", "A", UiTheme.Green), pcRestore = new ActionButton("원본 복구", "B", UiTheme.Red))));
+            tabs.TabPages.Add(BuildPage("Xbox 360", BuildXboxDropPanel(), BuildXboxOptionsPanel(), BuildButtonPanel(xboxPatch = new ActionButton("한글 패치", "A", UiTheme.Green), null)));
+            tabs.Selecting += delegate(object sender, TabControlCancelEventArgs e) { if (working) e.Cancel = true; };
+            tabs.SelectedIndexChanged += delegate { AppendStatus(TabGuide()); };
+            root.Controls.Add(tabs, 0, 0);
 
             progress.Dock = DockStyle.Fill; progress.Margin = new Padding(0, 0, 0, 2); progress.Maximum = 10000;
             root.Controls.Add(progress, 0, 1);
@@ -64,6 +76,8 @@ namespace R6Vegas2KoreanPatcher
 
             pcPatch.Click += async delegate { if (pcPatch.Enabled) await InstallPc(); };
             pcRestore.Click += async delegate { if (pcRestore.Enabled) await RestorePc(); };
+            xboxPatch.Click += async delegate { if (xboxPatch.Enabled) await InstallXbox(); };
+            foreach (var output in new[] { outputIso, outputGod, outputXex }) output.CheckedChanged += delegate { RefreshState(); };
             FormClosing += delegate(object sender, FormClosingEventArgs e) { if (working) e.Cancel = true; };
             Shown += async delegate { await SearchSteam(); };
 
@@ -93,15 +107,17 @@ namespace R6Vegas2KoreanPatcher
             return bar;
         }
 
-        private static Control BuildBody(Control left, Control middle, Control right)
+        private TabPage BuildPage(string title, Control left, Control middle, Control right)
         {
+            TabPage page = new SpaceTabPage(title) { ForeColor = UiTheme.Text, Padding = new Padding(0, 10, 0, 0) };
             SpaceTableLayout body = new SpaceTableLayout { ColumnCount = 3, RowCount = 1, Dock = DockStyle.Fill, Margin = new Padding(0) };
             body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 40F));
             body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 40F));
             body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 20F));
             body.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
             body.Controls.Add(left, 0, 0); body.Controls.Add(middle, 1, 0); body.Controls.Add(right, 2, 0);
-            return body;
+            page.Controls.Add(body);
+            return page;
         }
 
         private static TableLayoutPanel InnerLayout()
@@ -148,6 +164,48 @@ namespace R6Vegas2KoreanPatcher
                 delegate(object sender, DragEventArgs e) { if (!working) SelectPcFolder(DroppedFolder(e.Data)); });
         }
 
+        private Control BuildXboxDropPanel()
+        {
+            xboxSourceLabel = CreateStatusLabel("원본 상태");
+            return BuildDropCard("원본 파일", new DropZone("원본 게임을 여기에 드래그 & 드롭", "ISO 파일 · XEX 폴더 · GOD 폴더 지원\n(클릭해서 파일 선택)"),
+                new[] { xboxSourceLabel }, ChooseXboxFiles,
+                delegate(object sender, DragEventArgs e) { e.Effect = !working && DroppedPaths(e.Data).Length > 0 ? DragDropEffects.Copy : DragDropEffects.None; },
+                delegate(object sender, DragEventArgs e) { if (!working) SelectXboxPaths(DroppedPaths(e.Data)); });
+        }
+
+        private Control BuildXboxOptionsPanel()
+        {
+            WinPanel panel = new WinPanel("패치 옵션") { Dock = DockStyle.Fill, Margin = new Padding(0, 0, 10, 8) };
+            var layout = InnerLayout();
+            panel.Controls.Add(layout);
+            outputIso = new GameCheckBox("ISO (디스크 이미지)") { Checked = true };
+            outputGod = new GameCheckBox("GOD (Games on Demand)");
+            outputXex = new GameCheckBox("XEX (폴더 추출형)");
+            xboxExperience = new GameCheckBox("경험치 2배 (계급 · A.C.E.S., 싱글 플레이)");
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 30F));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 28F));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 40F));
+            foreach (var output in new[] { outputIso, outputGod, outputXex })
+                layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 28F));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 94F));
+            layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            layout.RowCount = layout.RowStyles.Count;
+            layout.Controls.Add(new SectionHeading("치트", false) { Dock = DockStyle.Fill, Margin = new Padding(0) }, 0, 0);
+            xboxExperience.Dock = DockStyle.Fill; xboxExperience.Margin = new Padding(0);
+            layout.Controls.Add(xboxExperience, 0, 1);
+            layout.Controls.Add(new SectionHeading("출력 형식", true) { Dock = DockStyle.Fill, Margin = new Padding(0) }, 0, 2);
+            int row = 3;
+            foreach (var output in new[] { outputIso, outputGod, outputXex })
+            {
+                output.Dock = DockStyle.Fill; output.Margin = new Padding(0);
+                layout.Controls.Add(output, 0, row++);
+            }
+            layout.Controls.Add(new Label { Text = "선택한 형식으로 원본 옆에 저장합니다.\n음성·영상 한글 자막이 포함됩니다.\n게임 언어를 영어로 설정해 주세요.",
+                Dock = DockStyle.Fill, Margin = new Padding(8, 14, 0, 0), ForeColor = UiTheme.SubText, BackColor = UiTheme.Card,
+                UseCompatibleTextRendering = true, Font = UiTheme.Font(10F, false) }, 0, row);
+            return panel;
+        }
+
         // 표준 배치를 따라 치트 구역을 둔다.
         private Control BuildPcOptionsPanel()
         {
@@ -183,6 +241,15 @@ namespace R6Vegas2KoreanPatcher
 
         // ---------- 상태 표시 ----------
 
+        private bool IsXboxTab { get { return tabs.SelectedIndex == 1; } }
+
+        private string TabGuide()
+        {
+            if (IsXboxTab) return "원본 게임(ISO 파일 / XEX 폴더 / GOD 폴더)을 넣고 [한글 패치] 버튼을 눌러 주세요.";
+            if (pcSearching) return "Steam 설치 폴더를 찾고 있습니다.";
+            return pcFolder != null ? "게임 폴더: " + pcFolder + "  [한글 패치] 버튼을 눌러 주세요." : "게임 폴더를 드래그하거나 클릭해서 선택해 주세요.";
+        }
+
         private static void SetLabel(StatusLabel label, string text, StatusState state) { label.Text = text; label.State = state; }
 
         private void RefreshState()
@@ -197,6 +264,10 @@ namespace R6Vegas2KoreanPatcher
             pcGamepad.Enabled = pcExperience.Enabled = idle;
             pcPatch.Enabled = idle && pcFolder != null;
             pcRestore.Enabled = idle && canRestore;
+            outputIso.Enabled = outputGod.Enabled = outputXex.Enabled = xboxExperience.Enabled = idle;
+            bool ready = xboxSource != null && xboxSource.Exists();
+            SetLabel(xboxSourceLabel, ready ? "[" + xboxSource.KindLabel + "] " + xboxEdition + "  " + xboxSource.DisplayName : "(필수) 일반판(북미·유럽) 또는 컴플리트 에디션(유럽)", ready ? StatusState.Ready : StatusState.Missing);
+            xboxPatch.Enabled = idle && ready && (outputIso.Checked || outputGod.Checked || outputXex.Checked);
         }
 
         private void SetStatus(string message)
@@ -245,9 +316,9 @@ namespace R6Vegas2KoreanPatcher
             {
                 pcFolder = found[0];
                 SetLabel(pcFolderLabel, pcFolder, StatusState.Ready);
-                AppendStatus("게임 폴더를 찾았습니다: " + pcFolder + "  [한글 패치] 버튼을 눌러 주세요.");
+                if (!IsXboxTab) AppendStatus("게임 폴더를 찾았습니다: " + pcFolder + "  [한글 패치] 버튼을 눌러 주세요.");
             }
-            else if (pcFolder == null) AppendStatus("Steam 설치 폴더를 찾지 못했습니다. 게임 폴더를 드래그하거나 클릭해서 선택해 주세요.");
+            else if (!IsXboxTab && pcFolder == null) AppendStatus("Steam 설치 폴더를 찾지 못했습니다. 게임 폴더를 드래그하거나 클릭해서 선택해 주세요.");
             RefreshState();
         }
 
@@ -321,6 +392,53 @@ namespace R6Vegas2KoreanPatcher
                 result => "원본 복구가 완료되었습니다. 한글 패치를 다시 적용할 수 있습니다.", "원본 복구를 완료하지 못했습니다.");
         }
 
+        // ---------- Xbox 360 ----------
+
+        private void ChooseXboxFiles()
+        {
+            using (var dialog = new OpenFileDialog())
+            {
+                dialog.Title = "원본 게임 선택 (XEX는 default.xex, GOD는 헤더 파일 선택)";
+                dialog.Filter = "지원 파일 (*.iso; default.xex; GOD 헤더)|*.iso;default.xex;*.|ISO files (*.iso)|*.iso|XEX (default.xex)|default.xex|All files (*.*)|*.*";
+                if (dialog.ShowDialog(this) == DialogResult.OK) SelectXboxPaths(dialog.FileNames);
+            }
+        }
+
+        private void SelectXboxPaths(string[] paths)
+        {
+            xboxSource = null; RefreshState();
+            if (paths.Length != 1) { AppendStatus("원본을 하나만 선택해 주세요."); return; }
+            var sources = XboxSource.Detect(paths[0]);
+            if (sources.Count == 0) { AppendStatus("지원하는 원본 게임(ISO 파일 / XEX 폴더 / GOD 폴더)을 넣어 주세요."); return; }
+            PatchManifest plan;
+            try { plan = XboxPatchEngine.LoadManifest(Path.Combine(AssetsRoot, "Xbox360")); }
+            catch (Exception e) { AppendStatus(e.Message); return; }
+            foreach (var source in sources)
+            {
+                XboxEdition edition;
+                try { using (var input = XboxPatchEngine.Open(source)) edition = XboxPatchEngine.Match(input, plan); }
+                catch (IOException e) { AppendStatus(e.Message); continue; }
+                catch (InvalidDataException e) { AppendStatus(e.Message); continue; }
+                catch (UnauthorizedAccessException e) { AppendStatus(e.Message); continue; }
+                if (edition == null) { AppendStatus("지원하는 레인보우 식스 베가스 2 원본이 아닙니다: [" + source.KindLabel + "] " + source.DisplayName); continue; }
+                xboxSource = source; xboxEdition = edition.name;
+                AppendStatus("원본(" + source.KindLabel + ")을 선택했습니다: " + source.DisplayName + "  [한글 패치] 버튼을 눌러 주세요.");
+                break;
+            }
+            RefreshState();
+        }
+
+        private Task InstallXbox()
+        {
+            var source = xboxSource;
+            var outputs = new XboxPatchEngine.Outputs { Experience = xboxExperience.Checked, Iso = outputIso.Checked, God = outputGod.Checked, Xex = outputXex.Checked };
+            if (!outputs.Any) { AppendStatus("출력 형식을 하나 이상 선택해 주세요."); return Task.FromResult(0); }
+            return RunWork("한글 패치를 시작합니다. 원본은 바꾸지 않고 원본 옆에 결과를 만듭니다.",
+                (report, message) => new XboxPatchEngine(report, message).Run(source, Path.Combine(AssetsRoot, "Xbox360"), outputs),
+                result => "패치가 완료되었습니다." + Environment.NewLine + string.Join(Environment.NewLine, result.Select(r => "결과: " + r)),
+                "패치를 완료하지 못했습니다.");
+        }
+
         // ---------- 미리보기 ----------
 
         public void RenderPreview(string path)
@@ -329,5 +447,7 @@ namespace R6Vegas2KoreanPatcher
             using (var image = new Bitmap(Width, Height)) { DrawToBitmap(image, new Rectangle(0, 0, Width, Height)); image.Save(path); }
             Close();
         }
+
+        public void SelectXboxPreview() { tabs.SelectedIndex = 1; SetStatus(TabGuide()); }
     }
 }

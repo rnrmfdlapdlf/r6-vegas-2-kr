@@ -12,6 +12,9 @@ namespace R6Vegas2KoreanPatcher
     {
         private static readonly Dictionary<string, string> Released = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
+            { "xextool.exe", "d93c1b814ad6ff124834f4235bf8aac9f09dba8d69c335ebecc8d6efe8d5a062" },
+            { "exiso.exe", "293c152ce3c06368e7c16e75ee43a00551570910a90befcc633f06cddb2e72dc" },
+            { "iso2god.exe", "1459fcf8ff5a89e039b02c68c06b006b7a036f3b1ca237c2d7e03d61bd211d47" },
             { "xdelta3.exe", "2081fb24a7b8a89d068b58e7d9353647d5fc1512a68bb6a37f71fc60ca84d943" },
         };
 
